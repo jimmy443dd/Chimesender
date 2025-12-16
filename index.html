@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Email Sender – Single & Bulk Mode</title>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+<style>
+  body { font-family: Arial, sans-serif; background:#f5f5f5; padding:30px; }
+  .container { max-width:900px; margin:auto; display:grid; grid-template-columns:repeat(auto-fit,minmax(400px,1fr)); gap:20px; }
+  form { background:#fff; padding:20px; border-radius:10px; box-shadow:0 3px 10px rgba(0,0,0,0.1); }
+  h2 { color:#00b383; text-align:center; }
+  input, textarea, button { width:100%; padding:10px; margin-bottom:10px; border-radius:6px; border:1px solid #ccc; font-size:15px; }
+  textarea { resize:vertical; height:150px; }
+  button { background:#00b383; color:#fff; font-weight:bold; cursor:pointer; border:none; }
+  button:hover { background:#009b6c; }
+  button.small { width:auto; display:inline-block; margin-right:10px; padding:8px 16px; }
+  button.secondary { background:#666; }
+  #progress { font-weight:bold; margin-top:10px; }
+  #logBox, #failedBox { max-height:150px; overflow-y:auto; padding:10px; border-radius:6px; font-size:13px; }
+  #logBox { background:#111; color:#0f0; }
+  #failedBox { background:#300; color:#fff; }
+</style>
+</head>
+<body>
+
+<h1>EmailJS Sender 🧑‍💻</h1>
+<div class="container">
+  <!-- SINGLE EMAIL -->
+  <form id="singleForm">
+    <h2>Single Email</h2>
+    <input type="email" id="singleEmail" placeholder="Enter single email" required>
+    <button type="submit">Send Email</button>
+  </form>
+
+  <!-- BULK EMAIL -->
+  <form id="bulkForm">
+    <h2>Bulk Email Sender</h2>
+    <textarea id="bulkEmails" placeholder="Paste emails here (one per line or comma-separated)"></textarea>
+    <label>Seconds between each email:</label>
+    <input type="number" id="delay" min="2" value="4">
+    <button type="submit">▶ Start Sending</button>
+    <div>
+      <button type="button" id="pauseBtn" class="small secondary">⏸ Pause</button>
+      <button type="button" id="resumeBtn" class="small">▶ Resume</button>
+      <button type="button" id="downloadFailed" class="small secondary">⬇ Download Failed</button>
+    </div>
+    <div id="progress"></div>
+    <h3>✅ Success Log</h3>
+    <div id="logBox"></div>
+    <h3>❌ Failed Emails</h3>
+    <div id="failedBox"></div>
+  </form>
+</div>
+
+<script>
+emailjs.init("Y7gXWDU80p3Wgl-oh");
+
+const singleForm = document.getElementById("singleForm");
+const bulkForm = document.getElementById("bulkForm");
+const pauseBtn = document.getElementById("pauseBtn");
+const resumeBtn = document.getElementById("resumeBtn");
+const downloadFailed = document.getElementById("downloadFailed");
+
+const logBox = document.getElementById("logBox");
+const failedBox = document.getElementById("failedBox");
+const progress = document.getElementById("progress");
+
+let bulkEmails = [];
+let failedEmails = [];
+let currentIndex = 0;
+let bulkRunning = false;
+
+// --- SINGLE EMAIL ---
+singleForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const email = document.getElementById("singleEmail").value.trim();
+  if (!email) return alert("Enter a valid email.");
+  emailjs.send("service_9f6zxk7", "template_z8ghd8n", { user_email: email })
+    .then(() => alert("✅ Email sent successfully!"))
+    .catch(() => alert("❌ Failed to send email."));
+});
+
+// --- BULK EMAIL ---
+bulkForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const raw = document.getElementById("bulkEmails").value;
+  bulkEmails = raw.split(/\n|,/).map(e => e.trim()).filter(Boolean);
+  if (bulkEmails.length === 0) return alert("Please paste some emails.");
+
+  failedEmails = [];
+  currentIndex = 0;
+  bulkRunning = true;
+  logBox.innerHTML = "";
+  failedBox.innerHTML = "";
+  sendNext();
+});
+
+pauseBtn.onclick = () => { bulkRunning = false; progress.innerText += " ⏸ Paused"; };
+resumeBtn.onclick = () => { if (!bulkRunning && currentIndex < bulkEmails.length) { bulkRunning = true; sendNext(); } };
+
+downloadFailed.onclick = () => {
+  if (failedEmails.length === 0) return alert("No failed emails to download.");
+  const blob = new Blob([failedEmails.join("\n")], { type: "text/plain" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "failed_emails.txt";
+  a.click();
+};
+
+function sendNext() {
+  if (!bulkRunning) return;
+  if (currentIndex >= bulkEmails.length) {
+    progress.innerText = "✅ All emails processed!";
+    return;
+  }
+
+  const delay = Math.max(2, Number(document.getElementById("delay").value)) * 1000;
+  const email = bulkEmails[currentIndex];
+
+  progress.innerText = `Sending ${currentIndex + 1} of ${bulkEmails.length}…`;
+
+  emailjs.send("service_9f6zxk7", "template_z8ghd8n", { user_email: email })
+    .then(() => {
+      logBox.innerHTML += `✅ Sent: ${email}<br>`;
+      currentIndex++;
+      setTimeout(sendNext, delay);
+    })
+    .catch(() => {
+      failedEmails.push(email);
+      failedBox.innerHTML += `❌ Failed: ${email}<br>`;
+      currentIndex++;
+      setTimeout(sendNext, delay);
+    });
+}
+</script>
+
+</body>
+</html>
